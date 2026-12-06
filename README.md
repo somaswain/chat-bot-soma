@@ -38,14 +38,7 @@ Parameters:
 | `FoundationModelId` | Foundation model behind it, for example `anthropic.claude-opus-5-5`. Scopes IAM. |
 | `ResourceSuffix` | Suffix on every resource name, for example `-kirochat`. |
 
-Create the sign-in user (self sign-up is disabled). Use a long random password and do not commit it:
-
-```bash
-aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <name> --message-action SUPPRESS
-aws cognito-idp admin-set-user-password --user-pool-id <UserPoolId> --username <name> --password '<strong password>' --permanent
-```
-
-Copy the `ChatApiUrl` and `UserPoolClientId` outputs into `site/config.js` (`apiUrl` and `cognito.clientId`) and commit. In the repository settings, set Pages > Source to "GitHub Actions". The workflow in `.github/workflows/pages.yml` publishes only the `site/` folder on each push to `main`.
+Copy the stack outputs into `site/config.js` and commit. In the repository settings, set Pages > Source to "GitHub Actions". The workflow in `.github/workflows/pages.yml` publishes only the `site/` folder on each push to `main`.
 
 ## Limits
 
@@ -55,9 +48,7 @@ Copy the `ChatApiUrl` and `UserPoolClientId` outputs into `site/config.js` (`api
 
 - **No secrets in the repo or the page.** The browser only knows the public API URL (`site/config.js`). AWS credentials exist only as the Lambda execution role. `.gitignore` excludes `.env*`, `.aws-sam/`, `samconfig.toml` and `packaged.yaml`.
 - **Least privilege.** The role can only call the one configured inference profile and its foundation model (restricted to calls through that profile) and write its own log group.
-- **Sign-in required.** The API route is protected by an API Gateway JWT authorizer backed by an Amazon Cognito user pool. Self sign-up is off; users are created only by the owner. Requests without a valid token get 401 at API Gateway and never reach Lambda or Bedrock. The Lambda also refuses any request that arrives without verified token claims. Passwords are never stored in the repo or the page; the page only holds the public app client ID.
-- **Cost limits.** Throttling (5 rps, burst 10), reserved concurrency 5, input limits and a 1,024-token output cap still apply to signed-in users. Set an AWS Budget alarm on the account.
-- **Token handling.** The 12-hour ID token is kept in `sessionStorage` (cleared when the tab closes). Sign out removes it. Chats and memory stay in this browser's local storage after sign-out; use "Clear all saved data" on a shared computer.
-- **Content-Security-Policy.** `site/index.html` limits scripts, styles and network calls to this site and the API origin. If you change the API URL, update `connect-src` in that meta tag as well (it also lists the Cognito endpoint).
+- **Cost limits.** Throttling (5 rps, burst 10), reserved concurrency 5, input limits and a 1,024-token output cap apply. Set an AWS Budget alarm on the account.
+- **Content-Security-Policy.** `site/index.html` limits scripts, styles and network calls to this site and the API origin. If you change the API URL, update `connect-src` in that meta tag as well.
 - **Pinned CI actions.** `.github/workflows/pages.yml` pins each action to a commit SHA. Update the SHAs deliberately when you upgrade.
 - **GitHub account.** Turn on two-factor authentication, enable secret scanning and push protection, protect `main` (no force pushes), and use a fine-grained token limited to this repository.
