@@ -1,0 +1,15 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #1b1f24; }
+main { max-width: 720px; margin: 0 auto; padding: 16px; }
+#messages { display: flex; flex-direction: column; gap: 8px; min-height: 200px; }
+.msg { padding: 8px 12px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 85%; }
+.msg.user { background: #d7e8ff; align-self: flex-end; }
+.msg.assistant { background: #fff; border: 1px solid #dde1e6; align-self: flex-start; }
+.msg img, #thumbs img { max-width: 120px; max-height: 120px; border-radius: 4px; display: block; margin-bottom: 4px; }
+#thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.thumb { position: relative; }
+.thumb button { position: absolute; top: 0; right: 0; }
+#status { color: #b3261e; min-height: 1.2em; }
+textarea { width: 100%; box-sizing: border-box; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.attach { cursor: pointer; text-decoration: underline; }
+#privacy { font-size: 0.9em; color: #555; }

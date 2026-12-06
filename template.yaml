@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Claude chatbot backend (HTTP API + Lambda + Bedrock) for a GitHub Pages site
+
+Parameters:
+  PagesOrigin:
+    Type: String
+    AllowedPattern: '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
+    ConstraintDescription: PagesOrigin must be an https origin (scheme and host, optional port, no path).
+  ModelId:
+    Type: String
+    MinLength: 1
+    AllowedPattern: '^[A-Za-z0-9.:_-]+$'
+    Description: Bedrock model or inference profile ID. Must be a Claude model that supports image input.
+  FoundationModelId:
+    Type: String
+    MinLength: 1
+    AllowedPattern: '^[A-Za-z0-9.:_-]+$'
+    Description: Foundation model ID behind ModelId (for example anthropic.claude-opus-5-5). Used to scope IAM.
+  ResourceSuffix:
+    Type: String
+    MinLength: 2
+    MaxLength: 24
+    AllowedPattern: '^-[a-z0-9-]+$'
+    Description: Common suffix appended to every resource name (for example -kirochat).
+
+Resources:
+  ChatFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/chat-function${ResourceSuffix}
+      RetentionInDays: 30
+
+  ChatFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub chat-function-role${ResourceSuffix}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: !Sub chat-function-policy${ResourceSuffix}
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeConfiguredProfile
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}
+              - Sid: InvokeUnderlyingFoundationModel
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/${FoundationModelId}
+                Condition:
+                  StringLike:
+                    bedrock:InferenceProfileArn: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}
+              - Sid: WriteOwnLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub ${ChatFunctionLogGroup.Arn}:*
+
+  ChatFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ChatFunctionLogGroup
+    Properties:
+      FunctionName: !Sub chat-function${ResourceSuffix}
+      CodeUri: backend/
+      Handler: handler.handler
+      Runtime: python3.12
+      Timeout: 30
+      MemorySize: 512
+      ReservedConcurrentExecutions: 5
+      Role: !GetAtt ChatFunctionRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref ChatFunctionLogGroup
+      Environment:
+        Variables:
+          MODEL_ID: !Ref ModelId
+      Events:
+        Chat:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ChatApi
+            Path: /chat
+            Method: POST
+
+  ChatApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Name: !Sub chat-api${ResourceSuffix}
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref PagesOrigin
+        AllowMethods:
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+
+Outputs:
+  ChatApiUrl:
+    Description: Chat endpoint URL. Put this in site/config.js.
+    Value: !Sub https://${ChatApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/chat
