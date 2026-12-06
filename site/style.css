@@ -383,3 +383,12 @@ button:focus-visible, .icon-btn:focus-within { outline: 2px solid var(--accent);
   .side-close, .menu-btn { display: grid; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+
+/* Laptops and wider: the sidebar is always visible and already shows the name and
+   credit, so the top bar (menu button + duplicate title) is hidden. Markup is kept. */
+@media (min-width: 900px) {
+  .sidebar { flex: none; overflow: hidden; }
+  .topbar { display: none; }
+  .messages { padding-top: 32px; }
+  .empty h2 { font-size: 1.6rem; }
+}

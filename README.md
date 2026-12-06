@@ -1,6 +1,15 @@
-# Claude chatbot (Amazon Bedrock + GitHub Pages)
+# Wigglebonk: Claude chatbot (Amazon Bedrock + GitHub Pages)
 
-Static chat page in `site/` (GitHub Pages) calling an API Gateway HTTP API and a Lambda function (`backend/`) that invokes Claude on Amazon Bedrock. Supports up to 3 images per message. No AWS credentials are in the browser or the repo.
+Crafted by Soma. A static chat page in `site/` (GitHub Pages) calling an API Gateway HTTP API and a Lambda function (`backend/`) that invokes Claude on Amazon Bedrock. No AWS credentials are in the browser or the repo.
+
+## Features
+
+- Chat with Markdown rendering (headings, bold, lists, tables, code blocks with a Copy button, links). Replies are built from DOM nodes only, never `innerHTML`.
+- Up to 3 images per message, resized in the browser. Images are used for that message only and are never saved.
+- Chat history: saved chats listed in the sidebar (open, delete, new chat). Stored in this browser's local storage only.
+- Memory: up to 10 short notes (200 characters each) the visitor controls. They are sent with each message as background context and are never stored on the server.
+- Responsive: sidebar always visible on laptops (900 px and wider), slide-in drawer on phones. Light and dark mode follow the device.
+- Static assets carry a version query string (`?v=N` in `site/index.html`). Bump it when you change CSS or JS.
 
 ## Prerequisites
 
@@ -29,8 +38,8 @@ Parameters:
 | `FoundationModelId` | Foundation model behind it, for example `anthropic.claude-opus-5-5`. Scopes IAM. |
 | `ResourceSuffix` | Suffix on every resource name, for example `-kirochat`. |
 
-Copy the `ChatApiUrl` output into `site/config.js`, commit, and enable GitHub Pages for the `site/` folder (or publish it from your Pages branch).
+Copy the `ChatApiUrl` output into `site/config.js` and commit. In the repository settings, set Pages > Source to "GitHub Actions". The workflow in `.github/workflows/pages.yml` publishes only the `site/` folder on each push to `main`.
 
 ## Limits
 
-20 messages, 4,000 characters each, 3 images of at most 1 MB (resized in the browser), 5 MiB request body, 1,024 output tokens, 5 requests/second (burst 10), Lambda reserved concurrency 5.
+20 messages, 4,000 characters each, 10 memory notes of 200 characters, 3 images of at most 1 MB (resized in the browser), 5 MiB request body, 1,024 output tokens, 5 requests/second (burst 10), Lambda reserved concurrency 5.
