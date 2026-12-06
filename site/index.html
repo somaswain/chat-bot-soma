@@ -4,14 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src https://c46u02wosl.execute-api.ap-south-1.amazonaws.com; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src https://c46u02wosl.execute-api.ap-south-1.amazonaws.com https://cognito-idp.ap-south-1.amazonaws.com; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Wigglebonk, an AI chat buddy crafted by Soma">
   <title>Wigglebonk</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
-  <div class="shell">
+  <section id="login" class="login" hidden>
+    <form id="loginForm" class="login-card" autocomplete="on">
+      <div class="logo big" aria-hidden="true">W</div>
+      <h1>Wigglebonk</h1>
+      <p class="login-sub">Sign in to chat. Crafted by Soma.</p>
+      <label for="loginUser">Username</label>
+      <input id="loginUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="loginPass">Password</label>
+      <input id="loginPass" name="password" type="password" autocomplete="current-password" required>
+      <div id="loginError" class="login-error" role="alert"></div>
+      <button id="loginBtn" class="new-chat login-btn" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="shell" class="shell" hidden>
     <div id="backdrop" class="backdrop" hidden></div>
 
     <aside id="sidebar" class="sidebar" aria-label="Chats and memory">
@@ -46,6 +60,7 @@
       <div class="side-foot">
         <p class="side-note">Chats and memory are saved only in this browser. Images are not saved.</p>
         <button id="clearAll" class="link-btn" type="button">Clear all saved data</button>
+        <button id="signOut" class="link-btn plain" type="button">Sign out</button>
         <p class="crafted">Crafted by Soma</p>
       </div>
     </aside>
@@ -91,7 +106,7 @@
     </div>
   </div>
   <script src="config.js"></script>
-  <script src="markdown.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="markdown.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

@@ -90,6 +90,56 @@ Resources:
             Path: /chat
             Method: POST
 
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub chat-users${ResourceSuffix}
+      DeletionProtection: ACTIVE
+      MfaConfiguration: "OFF"
+      UsernameConfiguration:
+        CaseSensitive: false
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: admin_only
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 14
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 1
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub chat-web${ResourceSuffix}
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      TokenValidityUnits:
+        IdToken: hours
+        AccessToken: hours
+        RefreshToken: days
+      IdTokenValidity: 12
+      AccessTokenValidity: 12
+      RefreshTokenValidity: 1
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/apigateway/chat-api${ResourceSuffix}
+      RetentionInDays: 30
+
   ChatApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -102,6 +152,19 @@ Resources:
           - OPTIONS
         AllowHeaders:
           - Content-Type
+          - Authorization
+      Auth:
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}
+              audience:
+                - !Ref UserPoolClient
+        DefaultAuthorizer: CognitoJwt
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","requestTime":"$context.requestTime","routeKey":"$context.routeKey","status":"$context.status","authorizerError":"$context.authorizer.error","responseLength":"$context.responseLength"}'
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 10
@@ -110,3 +173,9 @@ Outputs:
   ChatApiUrl:
     Description: Chat endpoint URL. Put this in site/config.js.
     Value: !Sub https://${ChatApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/chat
+  UserPoolId:
+    Description: Cognito user pool. Create users with admin-create-user (self sign-up is disabled).
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Public app client ID. Put this in site/config.js.
+    Value: !Ref UserPoolClient

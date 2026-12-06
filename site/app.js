@@ -74,6 +74,97 @@
   var attachments = [];  // [{file, url}]
   var pending = false;
 
+  // ---------- sign-in (Amazon Cognito user pool, admin-created users only) ----------
+  var AUTH_KEY = "wigglebonk.auth"; // sessionStorage: the token is dropped when the tab closes
+  var cog = (window.CHAT_CONFIG && window.CHAT_CONFIG.cognito) || {};
+  var started = false;
+
+  function jwtExpiry(token) {
+    try {
+      var part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(part)).exp * 1000;
+    } catch (e) { return 0; }
+  }
+  function readAuth() {
+    try {
+      var a = JSON.parse(sessionStorage.getItem(AUTH_KEY));
+      if (a && typeof a.token === "string" && typeof a.exp === "number" && a.exp > Date.now() + 60000) return a;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function clearAuth() { try { sessionStorage.removeItem(AUTH_KEY); } catch (e) { /* ignore */ } }
+
+  function signIn(username, password) {
+    if (!cog.region || !cog.clientId) return Promise.reject(new Error("config"));
+    return fetch("https://cognito-idp." + cog.region + ".amazonaws.com/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-amz-json-1.1",
+        "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth"
+      },
+      body: JSON.stringify({
+        AuthFlow: "USER_PASSWORD_AUTH",
+        ClientId: cog.clientId,
+        AuthParameters: { USERNAME: username, PASSWORD: password }
+      })
+    }).then(function (res) {
+      return res.json().then(function (d) { return { ok: res.ok, d: d }; });
+    }).then(function (r) {
+      if (!r.ok) {
+        var t = (r.d && r.d.__type) || "";
+        if (/NotAuthorized|UserNotFound/.test(t)) throw new Error("bad");
+        if (/TooManyRequests|LimitExceeded/.test(t)) throw new Error("later");
+        throw new Error("fail");
+      }
+      if (r.d.ChallengeName || !r.d.AuthenticationResult) throw new Error("challenge");
+      var token = r.d.AuthenticationResult.IdToken;
+      var exp = jwtExpiry(token);
+      if (!exp) throw new Error("fail");
+      try { sessionStorage.setItem(AUTH_KEY, JSON.stringify({ token: token, exp: exp })); } catch (e) { /* ignore */ }
+    });
+  }
+
+  function showLogin(msg) {
+    $("shell").hidden = true;
+    $("login").hidden = false;
+    $("loginError").textContent = msg || "";
+    $("loginPass").value = "";
+    $("loginBtn").disabled = false;
+    $(msg ? "loginPass" : "loginUser").focus();
+  }
+  function showApp() {
+    $("login").hidden = true;
+    $("shell").hidden = false;
+    if (!started) { started = true; startApp(); }
+  }
+
+  $("loginForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var user = $("loginUser").value.trim(), pass = $("loginPass").value;
+    if (!user || !pass) { $("loginError").textContent = "Enter your username and password."; return; }
+    $("loginBtn").disabled = true;
+    $("loginError").textContent = "";
+    signIn(user, pass).then(function () {
+      $("loginPass").value = "";
+      showApp();
+    }).catch(function (e) {
+      var msgs = {
+        bad: "Incorrect username or password.",
+        later: "Too many attempts. Wait a few minutes and try again.",
+        challenge: "This account needs a password reset. Ask the owner.",
+        config: "Sign-in is not configured."
+      };
+      $("loginError").textContent = msgs[e.message] || "Could not sign in. Please try again.";
+      $("loginPass").value = "";
+      $("loginBtn").disabled = false;
+    });
+  });
+  $("signOut").addEventListener("click", function () {
+    if (pending) return;
+    clearAuth();
+    showLogin("");
+  });
+
   // ---------- storage ----------
   function readStore(key) {
     try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
@@ -389,6 +480,8 @@
   $("form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (pending || !isHttpsUrl(apiUrl)) return;
+    var auth = readAuth();
+    if (!auth) { showLogin("Your session expired. Please sign in again."); return; }
     var text = $("input").value;
     if (!validateMessage(text)) { setStatus("Message must be 1 to " + MAX_CHARS + " characters."); return; }
     setStatus("");
@@ -411,11 +504,12 @@
       var timer = setTimeout(function () { ctrl.abort(); }, 30000);
       return fetch(apiUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Authorization": auth.token },
         body: JSON.stringify(body),
         signal: ctrl.signal
       }).then(function (res) {
         clearTimeout(timer);
+        if (res.status === 401 || res.status === 403) throw new Error("auth");
         if (!res.ok) throw new Error("http");
         return res.json();
       }).then(function (data) {
@@ -436,7 +530,13 @@
       }).catch(function (e) { clearTimeout(timer); throw e; });
     }).catch(function (e) {
       if (userDiv.parentNode) userDiv.parentNode.removeChild(userDiv);
-      var isImage = e && e.message && e.message !== "http" && e.message !== "bad" && e.name !== "AbortError" && e.name !== "TypeError";
+      if (e && e.message === "auth") {
+        clearAuth();
+        pending = false;
+        showLogin("Your session expired. Please sign in again.");
+        return;
+      }
+      var isImage = e && e.message && e.message !== "http" && e.message !== "bad" && e.message !== "auth" && e.name !== "AbortError" && e.name !== "TypeError";
       setStatus(isImage ? "Could not attach image: " + e.message : "Could not retrieve a reply. Please try again.");
     }).then(function () {
       pending = false;
@@ -445,11 +545,15 @@
   });
 
   // ---------- init ----------
-  if (!activeChat()) {
-    var existing = store.chats.slice().sort(function (a, b) { return b.updated - a.updated; })[0];
-    if (existing && existing.messages.length === 0) store.activeId = existing.id; else startChat();
+  function startApp() {
+    if (!activeChat()) {
+      var existing = store.chats.slice().sort(function (a, b) { return b.updated - a.updated; })[0];
+      if (existing && existing.messages.length === 0) store.activeId = existing.id; else startChat();
+    }
+    store.chats = store.chats.filter(function (c) { return c.messages.length > 0 || c.id === store.activeId; });
+    if (!isHttpsUrl(apiUrl)) setStatus("Chat API URL is not configured.");
+    renderAll();
   }
-  store.chats = store.chats.filter(function (c) { return c.messages.length > 0 || c.id === store.activeId; });
-  if (!isHttpsUrl(apiUrl)) setStatus("Chat API URL is not configured.");
-  renderAll();
+
+  if (readAuth()) showApp(); else showLogin("");
 })();

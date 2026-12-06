@@ -205,6 +205,13 @@ def handler(event, context):
     request_id = getattr(context, "aws_request_id", "unknown")
     status = 500
     try:
+        # Defense in depth: API Gateway's JWT authorizer must already have verified the caller.
+        # If the authorizer context is missing (for example the route was made public), fail closed.
+        claims = ((event.get("requestContext") or {}).get("authorizer") or {}).get("jwt")
+        if not claims:
+            status = 401
+            logger.info("request_id=%s status=%s", request_id, status)
+            return _error(401, "unauthorized", "Sign in required.")
         body = event.get("body")
         if body is not None and event.get("isBase64Encoded"):
             body = base64.b64decode(body).decode("utf-8")
