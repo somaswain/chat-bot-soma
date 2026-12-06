@@ -89,9 +89,17 @@
       img.alt = "";
       div.appendChild(img);
     });
-    var span = document.createElement("span");
-    span.textContent = text;
-    div.appendChild(span);
+    if (role === "assistant" && window.renderMarkdown) {
+      // Safe renderer: builds DOM nodes only, never innerHTML.
+      var md = document.createElement("div");
+      md.className = "md";
+      md.appendChild(window.renderMarkdown(text));
+      div.appendChild(md);
+    } else {
+      var span = document.createElement("span");
+      span.textContent = text;
+      div.appendChild(span);
+    }
     var empty = $("empty");
     if (empty) empty.hidden = true;
     var list = $("messages");
