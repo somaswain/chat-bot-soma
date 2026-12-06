@@ -63,7 +63,7 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !Sub ${ChatFunctionLogGroup.Arn}:*
+                Resource: !GetAtt ChatFunctionLogGroup.Arn
 
   ChatFunction:
     Type: AWS::Serverless::Function

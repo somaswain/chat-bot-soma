@@ -43,3 +43,12 @@ Copy the `ChatApiUrl` output into `site/config.js` and commit. In the repository
 ## Limits
 
 20 messages, 4,000 characters each, 10 memory notes of 200 characters, 3 images of at most 1 MB (resized in the browser), 5 MiB request body, 1,024 output tokens, 5 requests/second (burst 10), Lambda reserved concurrency 5.
+
+## Security notes
+
+- **No secrets in the repo or the page.** The browser only knows the public API URL (`site/config.js`). AWS credentials exist only as the Lambda execution role. `.gitignore` excludes `.env*`, `.aws-sam/`, `samconfig.toml` and `packaged.yaml`.
+- **Least privilege.** The role can only call the one configured inference profile and its foundation model (restricted to calls through that profile) and write its own log group.
+- **Anonymous endpoint.** Anyone on the internet can call the API directly; CORS only restricts browsers. Protection is throttling (5 rps, burst 10), reserved concurrency 5, input limits and a 1,024-token output cap. These limit cost, but they do not prevent it. Set an AWS Budget alarm on the account.
+- **Content-Security-Policy.** `site/index.html` limits scripts, styles and network calls to this site and the API origin. If you change the API URL, update `connect-src` in that meta tag as well.
+- **Pinned CI actions.** `.github/workflows/pages.yml` pins each action to a commit SHA. Update the SHAs deliberately when you upgrade.
+- **GitHub account.** Turn on two-factor authentication, enable secret scanning and push protection, protect `main` (no force pushes), and use a fine-grained token limited to this repository.
