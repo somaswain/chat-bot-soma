@@ -214,12 +214,17 @@ def handler(event, context):
             return _error(401, "unauthorized", "Sign in required.")
         body = event.get("body")
         if body is not None and event.get("isBase64Encoded"):
-            body = base64.b64decode(body).decode("utf-8")
+            try:
+                body = base64.b64decode(body, validate=True).decode("utf-8")
+            except (binascii.Error, ValueError):
+                raise InvalidRequest("invalid body encoding")
         messages, memory = validate_request(body)
         args = build_converse_args(messages, os.environ["MODEL_ID"], memory)
         resp = _get_client().converse(**args)
         parts = resp["output"]["message"]["content"]
         reply = "".join(p["text"] for p in parts if "text" in p)
+        if not reply.strip():
+            raise BotoCoreError()  # an empty answer is treated as the model being unavailable
         status = 200
         out = _response(200, {"reply": reply})
     except InvalidRequest:

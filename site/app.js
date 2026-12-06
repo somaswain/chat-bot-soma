@@ -69,6 +69,13 @@
   }
   if (typeof document === "undefined" || !document.getElementById("form")) return;
 
+  // Clickjacking guard: GitHub Pages cannot send frame-ancestors headers, so refuse to run
+  // (and never show the sign-in form) when the page is embedded in another site's frame.
+  if (window.top !== window.self) {
+    document.body.textContent = "Open Wigglebonk directly in its own tab.";
+    return;
+  }
+
   var $ = function (id) { return document.getElementById(id); };
   var apiUrl = (window.CHAT_CONFIG && window.CHAT_CONFIG.apiUrl) || "";
   var attachments = [];  // [{file, url}]
@@ -454,7 +461,7 @@
   }
 
   function prepareImage(file) {
-    var fail = function () { throw new Error(file.name); };
+    var fail = function () { var e = new Error(file.name); e.name = "ImageError"; throw e; };
     return loadBitmap(file).then(function (bmp) {
       var size = computeTargetSize(bmp.width, bmp.height);
       var canvas = document.createElement("canvas");
@@ -470,7 +477,7 @@
       return new Promise(function (resolve, reject) {
         var r = new FileReader();
         r.onload = function () { resolve({ mediaType: "image/jpeg", data: String(r.result).split(",")[1] }); };
-        r.onerror = function () { reject(new Error(file.name)); };
+        r.onerror = function () { var e = new Error(file.name); e.name = "ImageError"; reject(e); };
         r.readAsDataURL(blob);
       });
     }, fail);
@@ -495,7 +502,12 @@
     Promise.all(current.map(function (a) { return prepareImage(a.file); })).then(function (images) {
       var last = { role: "user", content: text };
       if (images.length) last.images = images;
-      var history = chat.messages.map(function (m) { return { role: m.role, content: m.content }; });
+      // Saved replies can be longer than the server's per-message limit, or empty; send a
+      // trimmed copy so one long answer cannot make every later request in this chat fail.
+      var history = chat.messages.map(function (m) {
+        var c = m.content.slice(0, MAX_CHARS);
+        return { role: m.role, content: /\S/.test(c) ? c : "(empty)" };
+      });
       var messages = history.concat([{ role: "user", content: text }]).slice(-MAX_MESSAGES);
       if (messages[0].role !== "user") messages = messages.slice(1);
       var body = { messages: messages.slice(0, -1).concat([last]) };
@@ -536,7 +548,7 @@
         showLogin("Your session expired. Please sign in again.");
         return;
       }
-      var isImage = e && e.message && e.message !== "http" && e.message !== "bad" && e.message !== "auth" && e.name !== "AbortError" && e.name !== "TypeError";
+      var isImage = e && e.name === "ImageError";
       setStatus(isImage ? "Could not attach image: " + e.message : "Could not retrieve a reply. Please try again.");
     }).then(function () {
       pending = false;
