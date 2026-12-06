@@ -37,6 +37,7 @@
   function refreshControls() {
     $("send").disabled = pending || !isHttpsUrl(apiUrl);
     $("loader").hidden = !pending;
+    if (pending) $("messages").scrollTop = $("messages").scrollHeight;
     $("privacy").hidden = attachments.length === 0;
   }
 
@@ -51,7 +52,7 @@
       img.alt = "";
       var rm = document.createElement("button");
       rm.type = "button";
-      rm.textContent = "x";
+      rm.textContent = "\u00d7";
       rm.setAttribute("aria-label", "Remove image");
       rm.addEventListener("click", function () {
         URL.revokeObjectURL(a.url);
@@ -91,9 +92,36 @@
     var span = document.createElement("span");
     span.textContent = text;
     div.appendChild(span);
-    $("messages").appendChild(div);
+    var empty = $("empty");
+    if (empty) empty.hidden = true;
+    var list = $("messages");
+    list.appendChild(div);
+    img_scroll(list, div);
     return div;
   }
+
+  function img_scroll(list, div) {
+    var down = function () { list.scrollTop = list.scrollHeight; };
+    down();
+    Array.prototype.forEach.call(div.querySelectorAll("img"), function (im) {
+      im.addEventListener("load", down);
+    });
+  }
+
+  function autoGrow() {
+    var t = $("input");
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight, 160) + "px";
+  }
+  $("input").addEventListener("input", autoGrow);
+  $("input").addEventListener("keydown", function (ev) {
+    // Enter sends on desktop; on touch devices Enter inserts a newline.
+    var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && !touch) {
+      ev.preventDefault();
+      $("form").requestSubmit();
+    }
+  });
 
   function loadBitmap(file) {
     if (window.createImageBitmap) return window.createImageBitmap(file);
@@ -138,6 +166,8 @@
     refreshControls();
 
     var current = attachments.slice();
+    // Show the visitor message right away; it is removed again if the request fails.
+    var userDiv = addMessage("user", text, current.map(function (a) { return a.url; }));
     Promise.all(current.map(function (a) { return prepareImage(a.file); })).then(function (images) {
       var last = { role: "user", content: text };
       if (images.length) last.images = images;
@@ -157,15 +187,16 @@
         return res.json();
       }).then(function (data) {
         if (typeof data.reply !== "string") throw new Error("bad");
-        addMessage("user", text, current.map(function (a) { return a.url; }));
         addMessage("assistant", data.reply);
         history.push({ role: "user", content: text }, { role: "assistant", content: data.reply });
         history = history.slice(-(MAX_MESSAGES - 1));
         $("input").value = "";
+        autoGrow();
         attachments = [];
         renderThumbs();
       }).catch(function (e) { clearTimeout(timer); throw e; });
     }).catch(function (e) {
+      if (userDiv.parentNode) userDiv.parentNode.removeChild(userDiv);
       var isImage = e && e.message && e.message !== "http" && e.message !== "bad" && e.name !== "AbortError" && e.name !== "TypeError";
       setStatus(isImage ? "Could not attach image: " + e.message : "Could not retrieve a reply. Please try again.");
     }).then(function () {
